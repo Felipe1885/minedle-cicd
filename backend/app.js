@@ -2,7 +2,7 @@ const fastify = require('fastify')({logger: true});
 
 fastify.register(require('@fastify/mysql'), {
   promise: true,
-  connectionString: 'mysql://app_user:senha123@10.20.30.4:3306/app_db'
+  connectionString: process.env.DATABASE_URL ||'mysql://app_user:senha123@10.20.30.4:3306/app_db'
 })
 
 // Rotas
