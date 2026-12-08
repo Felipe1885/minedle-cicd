@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: db
+          image: minedle-db:dev
+          # Usa a imagem local carregada no Minikube sem tentar baixar da internet
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              value: "root123"
+          readinessProbe:
+          # Só considera o Pod pronto quando o MySQL responder ao ping, garantindo que já inicializou
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot123"]
+            initialDelaySeconds: 20
+            periodSeconds: 5
+---
+# Service: cria o hostname fixo "db:3306" dentro do cluster para o backend encontrar o MySQL
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  selector:
+    app: db
+  ports:
+    - port: 3306
+      targetPort: 3306

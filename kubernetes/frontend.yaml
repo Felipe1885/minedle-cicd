@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 3
+  selector:
+  # Identifica quais Pods pertencem a este Deployment
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: minedle-frontend:dev
+          # Usa a imagem local carregada no Minikube sem tentar baixar da internet
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          # Só marca o Pod como pronto quando o NGINX responder HTTP 200 na rota /
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+---
+# Service: distruibui o tráfego entre os Pods do frontend, e cria IP fixo
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+spec:
+  selector:
+    app: frontend
+  ports:
+    - port: 80
+      targetPort: 80

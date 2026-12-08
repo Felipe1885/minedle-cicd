@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: minedle-backend:dev
+          # Usa a imagem local carregada no Minikube sem tentar baixar da internet
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            # Conecta ao banco usando o hostname interno "db" 
+            - name: DATABASE_URL
+              value: "mysql://app_user:senha123@db:3306/app_db"
+            - name: PORT
+              value: "8000"
+          # Só considera o Pod pronto quando o Fastify abrir a porta 8000 para conexões
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+---
+# Service: expõe a API internamente no hostname "backend:8000" para o Ingress encaminhar /api
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector:
+    app: backend
+  ports:
+    - port: 8000
+      targetPort: 8000

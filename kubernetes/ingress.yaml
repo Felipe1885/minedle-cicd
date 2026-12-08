@@ -1,0 +1,27 @@
+# Atua como proxy reverso e ponto único de entrada HTTP do cluster
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: minedle
+spec:
+  # Usa o NGINX Ingress Controller ativado no Minikube
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          # Toda requisição que começa com /api vai para o Service do backend
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          # Toda requisição que começa com / vai para o Service do frontend
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
