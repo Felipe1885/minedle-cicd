@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 env:
   DATABASE_URL: mysql://app_user:senha123@127.0.0.1:3306/app_db
