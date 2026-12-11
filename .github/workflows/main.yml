@@ -1,0 +1,84 @@
+name: CI/CD Pipeline
+
+# Os testes rodam automaticamente a cada commit / merge para a main (ou manualmente em qualquer branch)
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  # Job 1: testes unitários
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - run: npm run test:unit
+        working-directory: backend
+
+  # Job 2: faz deploy do app inteiro no Minikube para testes de integração e e2e
+  minikube-tests:
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Start Minikube
+        uses: medyagh/setup-minikube@latest
+        with:
+          driver: docker
+          container-runtime: docker
+
+      - name: Enable NGINX ingress
+        run: |
+          minikube addons enable ingress
+          kubectl wait --namespace ingress-nginx --for=condition=ready pod \
+            --selector=app.kubernetes.io/component=controller --timeout=180s
+
+      - name: Build images inside Minikube
+        run: |
+          eval $(minikube docker-env)
+          docker build -t minedle-db:dev       ./database
+          docker build -t minedle-backend:dev  ./backend
+          docker build -t minedle-frontend:dev ./frontend
+
+      - name: Deploy (db, backend, 3x frontend, ingress)
+        run: |
+          kubectl apply -f kubernetes/
+          kubectl rollout status deployment/db       --timeout=180s
+          kubectl rollout status deployment/backend  --timeout=180s
+          kubectl rollout status deployment/frontend --timeout=180s
+          kubectl get pods
+
+      - name: Integration tests (backend + MySQL pods)
+        working-directory: backend
+        run: |
+          npm ci
+          kubectl port-forward svc/backend 8000:8000 &
+          sleep 5
+          BASE_URL=http://localhost:8000 npm run test:integration
+
+      - name: E2E tests (browser -> ingress -> frontend -> backend -> MySQL)
+        working-directory: frontend
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+          BASE_URL=http://$(minikube ip) npm test
+
+      - name: Show cluster state if something failed
+        if: failure()
+        run: |
+          kubectl get all
+          kubectl logs deploy/backend --tail=100 || true
+          kubectl describe pods || true
