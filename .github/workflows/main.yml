@@ -1,0 +1,86 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  DATABASE_URL: mysql://app_user:senha123@127.0.0.1:3306/app_db
+  NODE_ENV: test
+
+jobs:
+  backend-tests:
+    name: Backend Unit + Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: app_db
+          MYSQL_USER: app_user
+          MYSQL_PASSWORD: senha123
+        ports: [3306:3306]
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: ./backend
+      - run: |
+          for i in {1..30}; do
+            mysqladmin ping -h 127.0.0.1 -u app_user -psenha123 --silent && break
+            sleep 2
+          done
+      - run: mysql -h 127.0.0.1 -u app_user -psenha123 app_db < database/init.sql
+      - run: npm test
+        working-directory: ./backend
+
+  frontend-tests:
+    name: Frontend Unit + E2E Tests
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: app_db
+          MYSQL_USER: app_user
+          MYSQL_PASSWORD: senha123
+        ports: [3306:3306]
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+        working-directory: ./backend
+      - run: |
+          for i in {1..30}; do
+            mysqladmin ping -h 127.0.0.1 -u app_user -psenha123 --silent && break
+            sleep 2
+          done
+      - run: mysql -h 127.0.0.1 -u app_user -psenha123 app_db < database/init.sql
+      - run: node app.js &
+        working-directory: ./backend
+      - run: sleep 5
+      - run: npm install --save-dev jest @babel/preset-env playwright @playwright/test
+        working-directory: ./frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: ./frontend
+      - run: npx serve -l 3000 ./app &
+        working-directory: ./frontend
+      - run: sleep 3
+      - run: npm test
+        working-directory: ./frontend
