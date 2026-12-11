@@ -1,27 +1,13 @@
+// BASE_URL = where the app is served (Minikube ingress in CI: http://<minikube ip>)
 module.exports = {
   testDir: './tests/e2e',
   timeout: 60000,
-  expect: { timeout: 10000 },
-  fullyParallel: true,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
-  reporter: 'html',
+  retries: process.env.CI ? 1 : 0,
+  workers: 1, // all tests share one database and one daily board
+  reporter: 'list',
   use: {
-    baseURL: 'http://localhost:3000',
-    trace: 'on-first-retry',
-    screenshot: 'only-on-failure',
+    baseURL: process.env.BASE_URL || 'http://localhost:8080',
+    trace: 'retain-on-failure',
   },
-  projects: [
-    {
-      name: 'chromium',
-      use: { ...require('@playwright/test').devices['Desktop Chrome'] },
-    },
-  ],
-  webServer: {
-    command: 'npx serve -l 3000 ./app',
-    url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120000,
-  },
+  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
 };

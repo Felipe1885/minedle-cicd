@@ -51,3 +51,28 @@ kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8080:80
 minikube start --driver=docker
 kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8080:80
 ```
+
+
+### Para parar o cluster:
+```powershell
+minikube stop
+```
+
+
+### Para remover o cluster:
+```powershell
+minikube delete
+```
+
+
+## Testes e CI
+
+| Tipo | Onde | Quantidade | O que testa |
+|---|---|---|---|
+| Unitários | `backend/tests/unit/board.test.js` | 13 | `mulberry32` e `generateBoard` (tamanho, nº de minas, determinismo) |
+| Integração | `backend/tests/integration/api.test.js` | 4 | API + MySQL reais: tabuleiros, seed do dia salva no banco, placar |
+| E2E | `frontend/tests/e2e/game.spec.js` | 3 | Navegador → Ingress → Frontend → Backend → MySQL (inclui jogo completo e placar) |
+
+O workflow `.github/workflows/main.yml` roda a cada push/PR na `main`:
+1. **unit-tests**: testes unitários (sem banco).
+2. **minikube-tests**: sobe o Minikube no runner, builda as imagens, faz o deploy de `kubernetes/` e roda integração e E2E contra os Pods.

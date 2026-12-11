@@ -1,137 +1,48 @@
+// Integration tests: backend + MySQL
 const request = require('supertest');
-const { fastify } = require('../../app');
 
-describe('API Integration Tests', () => {
-  let app;
+const api = request(process.env.BASE_URL || 'http://localhost:8000');
 
-  beforeAll(async () => {
-    app = fastify;
-    await app.ready();
+describe('API integration (backend <-> MySQL)', () => {
+  test('GET /api/board returns the right grid size and mine count per difficulty', async () => {
+    const expected = { easy: [9, 9, 10], medium: [16, 16, 40], hard: [16, 30, 99] };
+
+    for (const [difficulty, [rows, cols, mines]] of Object.entries(expected)) {
+      const res = await api.get('/api/board').query({ difficulty }).expect(200);
+      expect(res.body).toHaveLength(rows);
+      expect(res.body[0]).toHaveLength(cols);
+      expect(res.body.flat().filter((c) => c === 1)).toHaveLength(mines);
+    }
   });
 
-  afterAll(async () => {
-    await app.close();
+  test('the daily seed is stored in MySQL: same date gives the same board', async () => {
+    const first = await api.get('/api/board/2024-02-20').query({ difficulty: 'medium' }).expect(200);
+    const second = await api.get('/api/board/2024-02-20').query({ difficulty: 'medium' }).expect(200);
+    expect(first.body).toEqual(second.body);
   });
 
-  describe('GET /api/board', () => {
-    test('should return a board for easy difficulty', async () => {
-      const response = await request(app.server)
-        .get('/api/board')
-        .query({ difficulty: 'easy' })
-        .expect(200);
-
-      expect(Array.isArray(response.body)).toBe(true);
-      expect(response.body).toHaveLength(9);
-      expect(response.body[0]).toHaveLength(9);
-    });
-
-    test('should return a board for medium difficulty', async () => {
-      const response = await request(app.server)
-        .get('/api/board')
-        .query({ difficulty: 'medium' })
-        .expect(200);
-
-      expect(Array.isArray(response.body)).toBe(true);
-      expect(response.body).toHaveLength(16);
-      expect(response.body[0]).toHaveLength(16);
-    });
-
-    test('should return a board for hard difficulty', async () => {
-      const response = await request(app.server)
-        .get('/api/board')
-        .query({ difficulty: 'hard' })
-        .expect(200);
-
-      expect(Array.isArray(response.body)).toBe(true);
-      expect(response.body).toHaveLength(16);
-      expect(response.body[0]).toHaveLength(30);
-    });
-
-    test('should default to easy for invalid difficulty', async () => {
-      const response = await request(app.server)
-        .get('/api/board')
-        .query({ difficulty: 'invalid' })
-        .expect(200);
-
-      expect(response.body).toHaveLength(9);
-      expect(response.body[0]).toHaveLength(9);
-    });
-
-    test('should return board with only 0s and 1s', async () => {
-      const response = await request(app.server)
-        .get('/api/board')
-        .query({ difficulty: 'easy' })
-        .expect(200);
-
-      const allValues = response.body.flat();
-      expect(allValues.every(v => v === 0 || v === 1)).toBe(true);
-    });
+  test('different dates give different boards', async () => {
+    const a = await api.get('/api/board/2024-03-01').query({ difficulty: 'easy' }).expect(200);
+    const b = await api.get('/api/board/2024-03-02').query({ difficulty: 'easy' }).expect(200);
+    expect(a.body).not.toEqual(b.body);
   });
 
-  describe('GET /api/board/:date', () => {
-    test('should return a board for specific date', async () => {
-      const response = await request(app.server)
-        .get('/api/board/2024-01-15')
-        .query({ difficulty: 'easy' })
-        .expect(200);
+  test('POST /api/score saves a score and GET /api/score returns them ordered by time', async () => {
+    await api.get('/api/board').query({ difficulty: 'easy' }).expect(200); // makes sure today's board exists
 
-      expect(Array.isArray(response.body)).toBe(true);
-      expect(response.body).toHaveLength(9);
-    });
+    const nome = `it-${Date.now()}`;
+    const saved = await api.post('/api/score').send({ nome, tempo_gasto: 1.5 }).expect(200);
+    expect(saved.body.message).toBe('Score submitted successfully');
 
-    test('should return consistent board for same date', async () => {
-      const response1 = await request(app.server)
-        .get('/api/board/2024-02-20')
-        .query({ difficulty: 'medium' })
-        .expect(200);
+    const res = await api.get('/api/score').expect(200);
+    expect(res.body.length).toBeLessThanOrEqual(10);
 
-      const response2 = await request(app.server)
-        .get('/api/board/2024-02-20')
-        .query({ difficulty: 'medium' })
-        .expect(200);
+    // MySQL returns DECIMAL columns as strings, hence parseFloat
+    const times = res.body.map((s) => parseFloat(s.tempo_gasto));
+    expect(times).toEqual([...times].sort((x, y) => x - y));
 
-      expect(response1.body).toEqual(response2.body);
-    });
-  });
-
-  describe('GET /api/score', () => {
-    test('should return scores array', async () => {
-      const response = await request(app.server)
-        .get('/api/score')
-        .expect(200);
-
-      expect(Array.isArray(response.body)).toBe(true);
-    });
-  });
-
-  describe('POST /api/score', () => {
-    test('should submit a score successfully', async () => {
-      const response = await request(app.server)
-        .post('/api/score')
-        .send({ nome: 'TestPlayer', tempo_gasto: 123.45 })
-        .expect(200);
-
-      expect(response.body).toHaveProperty('message');
-      expect(response.body.message).toBe('Score submitted successfully');
-    });
-
-    test('should reject score without name', async () => {
-      const response = await request(app.server)
-        .post('/api/score')
-        .send({ tempo_gasto: 100 })
-        .expect(200);
-
-      // Should still work with empty name (will be saved as provided)
-      expect(response.body).toHaveProperty('message');
-    });
-
-    test('should reject score without tempo_gasto', async () => {
-      const response = await request(app.server)
-        .post('/api/score')
-        .send({ nome: 'TestPlayer' })
-        .expect(200);
-
-      expect(response.body).toHaveProperty('message');
-    });
+    // our score is listed (unless the top 10 is already full of equal/faster scores)
+    const listed = res.body.some((s) => s.nome === nome);
+    expect(listed || (res.body.length === 10 && times.every((t) => t <= 1.5))).toBe(true);
   });
 });
