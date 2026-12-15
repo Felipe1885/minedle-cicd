@@ -76,3 +76,5 @@ minikube delete
 O workflow `.github/workflows/main.yml` roda a cada push/PR na `main`:
 1. **unit-tests**: testes unitários (sem banco).
 2. **minikube-tests**: sobe o Minikube no runner, builda as imagens, faz o deploy de `kubernetes/` e roda integração e E2E contra os Pods.
+
+   
