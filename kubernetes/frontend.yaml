@@ -26,6 +26,15 @@ spec:
               path: /
               port: 80
             periodSeconds: 5
+
+          # Verifica periodicamente se o NGINX ainda está respondendo, reiniciando o Pod se não estiver
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
 ---
 # Service: distruibui o tráfego entre os Pods do frontend, e cria IP fixo
 apiVersion: v1

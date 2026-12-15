@@ -22,12 +22,25 @@ spec:
           env:
             - name: MYSQL_ROOT_PASSWORD
               value: "root123"
-          readinessProbe:
-          # Só considera o Pod pronto quando o MySQL responder ao ping, garantindo que já inicializou
+          # Garante que o MySQL já inicializou antes de rodar o readiness e liveness
+          startupProbe:
             exec:
               command: ["mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot123"]
-            initialDelaySeconds: 20
             periodSeconds: 5
+            failureThreshold: 18
+
+          # Só considera o Pod pronto quando o MySQL responder ao ping, garantindo que já inicializou
+          readinessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot123"]
+            periodSeconds: 5
+
+          # Verifica periodicamente se o MySQL ainda está respondendo, reiniciando o Pod se não estiver
+          livenessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot123"]
+            periodSeconds: 10
+            failureThreshold: 3
 ---
 # Service: cria o hostname fixo "db:3306" dentro do cluster para o backend encontrar o MySQL
 apiVersion: v1

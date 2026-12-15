@@ -31,6 +31,14 @@ spec:
               port: 8000
             initialDelaySeconds: 5
             periodSeconds: 5
+
+          # Verifica periodicamente se o Fastify ainda está respondendo, reiniciando o Pod se não estiver
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
 ---
 # Service: expõe a API internamente no hostname "backend:8000" para o Ingress encaminhar /api
 apiVersion: v1
